@@ -1,0 +1,102 @@
+import { chromium } from 'playwright'
+import assert from 'node:assert/strict'
+
+const browser = await chromium.launch({ channel: 'chrome' })
+try {
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 960 },
+  })
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', (error) => errors.push(error.message))
+  page.on('request', (req) => {
+    if (!req.url().startsWith('http://127.0.0.1:5173/')) errors.push(req.url())
+  })
+  page.setDefaultTimeout(5000)
+  await page.goto('http://127.0.0.1:5173')
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const click = (name) => button(name).click()
+  const field = (name) => page.getByLabel(name, { exact: true })
+  const visit = async (name) => {
+    if (page.viewportSize().width < 1051) await click('メニューを開く')
+    await page.locator('nav:visible button').filter({ hasText: name }).click()
+    await page.getByRole('heading', { level: 1, name, exact: true }).waitFor()
+    assert.ok(await page.getByText('デモ環境・Codex未接続').isVisible())
+    assert.ok(
+      await page.evaluate(
+        () =>
+          globalThis.document.documentElement.scrollWidth <=
+          globalThis.innerWidth,
+      ),
+      name,
+    )
+  }
+  const pages = [
+    'ダッシュボード',
+    'エージェント',
+    'タスク',
+    'アクティビティ',
+    'プロジェクト',
+    '設定',
+  ]
+  for (const name of pages) await visit(name)
+  await visit('プロジェクト')
+  const stale = await page.context().newPage()
+  await stale.goto('http://127.0.0.1:5173')
+  await stale.getByRole('button', { name: '設定', exact: true }).click()
+  await click('プロジェクトを追加')
+  await field('プロジェクト名').fill('ブラウザ検証')
+  await click('保存')
+  await stale.getByRole('button', { name: 'デモデータを初期化' }).click()
+  await stale.getByRole('button', { name: '初期化する' }).click()
+  await stale
+    .getByRole('alert')
+    .filter({ hasText: '再読み込み' })
+    .waitFor({ timeout: 3000 })
+  await stale.close()
+  await page
+    .locator('.project')
+    .filter({ hasText: 'ブラウザ検証' })
+    .getByRole('button', { name: 'タスクを見る' })
+    .click()
+  await click('タスクを追加')
+  await field('タスク名').fill('検証タスク')
+  await page
+    .getByRole('combobox', { name: '担当エージェント' })
+    .selectOption('builder')
+  await click('保存')
+  await field('検証タスクの状態').selectOption('進行中')
+  await page.reload()
+  await visit('エージェント')
+  await page.locator('.agent-box').filter({ hasText: 'Builder' }).click()
+  await page.locator('.detail').filter({ hasText: '検証タスク' }).click()
+  assert.equal(
+    await page.getByRole('combobox', { name: 'ステータス' }).inputValue(),
+    '進行中',
+  )
+  await field('タスク名').fill('編集済み')
+  await click('保存')
+  await visit('タスク')
+  await page.locator('.task-edit').filter({ hasText: '編集済み' }).click()
+  await field('タスク名').fill('未保存名')
+  await click('削除')
+  assert.match(await page.locator('dialog p').innerText(), /編集済み/)
+  await click('削除する')
+  await visit('アクティビティ')
+  assert.match(await page.locator('li').first().innerText(), /編集済み.*削除/)
+  await visit('プロジェクト')
+  await click('ブラウザ検証を編集')
+  await click('削除')
+  await click('削除する')
+  await visit('設定')
+  await click('デモデータを初期化')
+  await click('初期化する')
+  await page.setViewportSize({ width: 375, height: 812 })
+  for (const name of pages) await visit(name)
+  assert.deepEqual(errors, [])
+  globalThis.console.log(
+    'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',
+  )
+} finally {
+  await browser.close()
+}

@@ -16,6 +16,8 @@
     "motion": "^15.0.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0",
+    "smol-toml": "^1.9.1",
     "zod": "^4.6.7",
     "zustand": "^5.1.0"
   },

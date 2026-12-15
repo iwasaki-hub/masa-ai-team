@@ -1,3 +1,4 @@
+import { specialist } from './specialist.mjs'
 import { registry } from './projects.mjs'
 import { probe } from './probe.mjs'
 export function connectionCheck(
@@ -44,7 +45,7 @@ export function connectionCheck(
             let body = ''
             req.setEncoding('utf8')
             for await (const chunk of req) body += chunk
-            let prompt, cwd
+            let prompt, cwd, profile
             try {
               const data = JSON.parse(body)
               if (registration) {
@@ -52,6 +53,11 @@ export function connectionCheck(
                 return res
                   .writeHead(200, { 'Content-Type': 'application/json' })
                   .end(JSON.stringify(result))
+              }
+              try {
+                profile = await specialist(data.agentId)
+              } catch {
+                return res.writeHead(400).end()
               }
               prompt = data.prompt?.trim()
               cwd = await projects.target(data.projectId, data.branch)
@@ -71,6 +77,7 @@ export function connectionCheck(
             emit({ event: 'progress', text: '認証と利用枠を確認中' })
             const { status } = await execute(undefined, 120000, {
               prompt,
+              profile,
               cwd,
               emit,
               signal: control.signal,

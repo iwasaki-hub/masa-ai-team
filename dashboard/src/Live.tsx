@@ -1,3 +1,6 @@
+import { agents } from './agents'
+import { AgentIcon } from './AgentIcon'
+import Markdown from 'react-markdown'
 import { ProjectPicker, type Target } from './ProjectPicker'
 import { useEffect, useRef, useState } from 'react'
 import { Send, Square } from 'lucide-react'
@@ -14,6 +17,7 @@ const labels: Record<string, string> = {
   failed: '処理に失敗しました。設定で接続状態を確認してください。',
 }
 export function Live() {
+  const [agent, choose] = useState(agents[0])
   const [target, select] = useState<Target>()
   const [prompt, edit] = useState('')
   const [answer, show] = useState('')
@@ -27,7 +31,11 @@ export function Live() {
       !target?.branch ||
       !prompt.trim() ||
       !window.confirm(
-        target.path +
+        agent.character +
+          ' · ' +
+          agent.role +
+          '\n' +
+          target.path +
           '\n' +
           target.branch +
           '\nChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
@@ -49,6 +57,7 @@ export function Live() {
         },
         body: JSON.stringify({
           prompt,
+          agentId: agent.id,
           projectId: target.id,
           branch: target.branch,
         }),
@@ -56,11 +65,13 @@ export function Live() {
       })
       if (!response.ok || !response.body) {
         log([
-          response.status === 422
-            ? '対象フォルダーまたはブランチが変わりました。対象を再読込してください。'
-            : response.status === 409
-              ? 'ほかの処理が実行中です。'
-              : '開発サーバーの接続先を確認してください。',
+          response.status === 400
+            ? '担当設定または入力を確認してください。'
+            : response.status === 422
+              ? '対象フォルダーまたはブランチが変わりました。対象を再読込してください。'
+              : response.status === 409
+                ? 'ほかの処理が実行中です。'
+                : '開発サーバーの接続先を確認してください。',
         ])
         return
       }
@@ -107,6 +118,43 @@ export function Live() {
           log([])
         }}
       />
+      <fieldset
+        className="panel p-5 grid gap-3"
+        disabled={running}
+        aria-label="担当エージェント"
+      >
+        <h2>担当エージェント</h2>
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+          {agents.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              aria-pressed={agent.id === a.id}
+              className="specialist"
+              style={{ borderColor: agent.id === a.id ? a.color : undefined }}
+              onClick={() => {
+                if (agent.id !== a.id) {
+                  choose(a)
+                  show('')
+                  log([])
+                }
+              }}
+            >
+              <AgentIcon agent={a} />
+              <strong style={{ color: a.color }}>{a.character}</strong>
+              <small>{a.name}</small>
+            </button>
+          ))}
+        </div>
+        <p>
+          {agent.role} ·{' '}
+          {agent.id === 'builder'
+            ? 'コード分析・実装方針の提案'
+            : agent.id === 'quality'
+              ? 'テスト設計・品質確認の提案'
+              : agent.job}
+        </p>
+      </fieldset>
       <div className="panel p-5 grid gap-3">
         <label className="font-bold" htmlFor="instruction">
           Codex への依頼
@@ -157,12 +205,23 @@ export function Live() {
             <li>送信待ち</li>
           )}
         </ol>
-        <h2>回答</h2>
-        <div
-          className="whitespace-pre-wrap [overflow-wrap:anywhere]"
-          aria-busy={running}
-        >
-          {answer || '回答はここに表示されます。'}
+        <h2>{agent.character} の回答</h2>
+        <div className="live-answer" aria-busy={running}>
+          {answer ? (
+            <Markdown
+              skipHtml
+              components={{
+                img: () => null,
+                a: ({ children }) => <span>{children}</span>,
+                h1: ({ children }) => <h3>{children}</h3>,
+                h2: ({ children }) => <h3>{children}</h3>,
+              }}
+            >
+              {answer}
+            </Markdown>
+          ) : (
+            '回答はここに表示されます。'
+          )}
         </div>
       </div>
     </section>

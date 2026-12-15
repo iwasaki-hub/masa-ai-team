@@ -1,3 +1,4 @@
+import { ProjectPicker, type Target } from './ProjectPicker'
 import { useEffect, useRef, useState } from 'react'
 import { Send, Square } from 'lucide-react'
 
@@ -13,6 +14,7 @@ const labels: Record<string, string> = {
   failed: '処理に失敗しました。設定で接続状態を確認してください。',
 }
 export function Live() {
+  const [target, select] = useState<Target>()
   const [prompt, edit] = useState('')
   const [answer, show] = useState('')
   const [logs, log] = useState<string[]>([])
@@ -22,9 +24,13 @@ export function Live() {
   async function run() {
     if (
       controller.current ||
+      !target?.branch ||
       !prompt.trim() ||
       !window.confirm(
-        'ChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
+        target.path +
+          '\n' +
+          target.branch +
+          '\nChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
       )
     )
       return
@@ -41,14 +47,20 @@ export function Live() {
           'X-Masa-Check': '1',
           'X-Masa-Confirm': 'run',
         },
-        body: JSON.stringify({ prompt }),
+        body: JSON.stringify({
+          prompt,
+          projectId: target.id,
+          branch: target.branch,
+        }),
         signal: c.signal,
       })
       if (!response.ok || !response.body) {
         log([
-          response.status === 409
-            ? 'ほかの処理が実行中です。'
-            : '開発サーバーの接続先を確認してください。',
+          response.status === 422
+            ? '対象フォルダーまたはブランチが変わりました。対象を再読込してください。'
+            : response.status === 409
+              ? 'ほかの処理が実行中です。'
+              : '開発サーバーの接続先を確認してください。',
         ])
         return
       }
@@ -87,13 +99,20 @@ export function Live() {
   }
   return (
     <section className="grid gap-5">
+      <ProjectPicker
+        running={running}
+        onSelect={(p) => {
+          select(p)
+          show('')
+          log([])
+        }}
+      />
       <div className="panel p-5 grid gap-3">
         <label className="font-bold" htmlFor="instruction">
           Codex への依頼
         </label>
         <p className="muted">
-          対象は dashboard
-          フォルダーです。読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。
+          選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。
         </p>
         <textarea
           id="instruction"
@@ -115,7 +134,11 @@ export function Live() {
               停止
             </button>
           ) : (
-            <button className="primary" disabled={!prompt.trim()} onClick={run}>
+            <button
+              className="primary"
+              disabled={!prompt.trim() || !target?.branch}
+              onClick={run}
+            >
               <Send size={16} />
               送信する
             </button>

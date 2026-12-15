@@ -107,7 +107,7 @@ export function Editor({
                 <option value="">未割当</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name}
+                    {a.character} · {a.name}
                   </option>
                 ))}
               </select>

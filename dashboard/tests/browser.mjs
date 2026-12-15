@@ -41,6 +41,11 @@ try {
   ]
   for (const name of pages) await visit(name)
   await visit('プロジェクト')
+  await visit('エージェント')
+  assert.equal(await page.locator('.agent-box .avatar').count(), 6)
+  for (const name of ['NAVI', 'ATLAS', 'MUSE', 'BIT', 'PIP', 'SAGE'])
+    await page.locator('.agent-box').filter({ hasText: name }).waitFor()
+  await visit('プロジェクト')
   const stale = await page.context().newPage()
   await stale.goto('http://127.0.0.1:5173')
   await stale.getByRole('button', { name: '設定', exact: true }).click()

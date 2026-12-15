@@ -320,7 +320,6 @@ header {
 .agent-row .muted {
   padding-left: 6px;
 }
-.avatar,
 .event {
   display: grid;
   place-items: center;
@@ -560,5 +559,41 @@ select {
 @media (prefers-reduced-motion: reduce) {
   button {
     transition: none;
+  }
+}
+
+.avatar {
+  display: inline-block;
+  flex: none;
+  width: 46px;
+  aspect-ratio: 1;
+  border-radius: 28%;
+  background: #101320 url('./team.webp') no-repeat;
+  background-size: 300% 200%;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 38%, transparent);
+}
+.agent-box .avatar {
+  width: clamp(56px, 5vw, 80px);
+}
+dialog .avatar {
+  width: 112px;
+}
+.task-agent {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.task-agent .avatar {
+  width: 27px;
+}
+@media (max-width: 540px) {
+  .agent-row .avatar {
+    width: 40px;
+  }
+  .agent-box .avatar {
+    width: 54px;
+  }
+  dialog .avatar {
+    width: 86px;
   }
 }

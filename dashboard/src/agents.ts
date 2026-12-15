@@ -1,19 +1,11 @@
-import {
-  Compass,
-  Blocks,
-  PenTool,
-  CodeXml,
-  FlaskConical,
-  ScanEye,
-} from 'lucide-react'
-
 export const agents = [
   {
     id: 'product',
     name: 'Product',
     role: 'プロダクトマネージャー',
     job: '要件定義・優先順位の整理・受入条件の策定',
-    icon: Compass,
+    character: 'NAVI',
+    position: '0% 0%',
     color: '#ac91ff',
   },
   {
@@ -21,7 +13,8 @@ export const agents = [
     name: 'Architect',
     role: 'アーキテクト',
     job: '技術設計・データモデル設計・影響調査',
-    icon: Blocks,
+    character: 'ATLAS',
+    position: '50% 0%',
     color: '#6bb6ff',
   },
   {
@@ -29,7 +22,8 @@ export const agents = [
     name: 'UX',
     role: 'UI/UXデザイナー',
     job: '画面設計・操作性とアクセシビリティの改善',
-    icon: PenTool,
+    character: 'MUSE',
+    position: '100% 0%',
     color: '#f18ebc',
   },
   {
@@ -37,7 +31,8 @@ export const agents = [
     name: 'Builder',
     role: 'エンジニア',
     job: '環境構築・機能実装・不具合修正',
-    icon: CodeXml,
+    character: 'BIT',
+    position: '0% 100%',
     color: '#50d7b3',
   },
   {
@@ -45,7 +40,8 @@ export const agents = [
     name: 'Quality',
     role: 'QAエンジニア',
     job: 'テスト設計・自動化・回帰検証',
-    icon: FlaskConical,
+    character: 'PIP',
+    position: '50% 100%',
     color: '#f3b66c',
   },
   {
@@ -53,7 +49,8 @@ export const agents = [
     name: 'Reviewer',
     role: 'コードレビュアー',
     job: '独立レビュー・保守性とセキュリティの確認',
-    icon: ScanEye,
-    color: '#7ed7ea',
+    character: 'SAGE',
+    position: '100% 100%',
+    color: '#ff8189',
   },
 ]

@@ -1,3 +1,4 @@
+import { AgentIcon } from './AgentIcon'
 import { useRef, useState } from 'react'
 import { agents } from './agents'
 import { statuses, useTeam, type Task } from './store'
@@ -95,10 +96,7 @@ export function Board({
                         {task.description}
                       </span>
                     )}
-                    <span className="task-agent">
-                      {agents.find((item) => item.id === task.agent)?.name ??
-                        '担当未割当'}
-                    </span>
+                    <TaskAgent id={task.agent} />
                     <span className="sr-only">を編集</span>
                   </button>
                   <select
@@ -124,5 +122,21 @@ export function Board({
         })}
       </div>
     </section>
+  )
+}
+
+function TaskAgent({ id }: { id: string }) {
+  const agent = agents.find((a) => a.id === id)
+  return (
+    <span className="task-agent">
+      {agent ? (
+        <>
+          <AgentIcon agent={agent} />
+          {agent.character} · {agent.name}
+        </>
+      ) : (
+        '担当未割当'
+      )}
+    </span>
   )
 }

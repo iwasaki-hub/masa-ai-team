@@ -1,3 +1,4 @@
+import { ConnectionCheck } from './ConnectionCheck'
 import { useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
 import { motion, MotionConfig } from 'motion/react'
@@ -250,24 +251,27 @@ function App() {
             )}
             {page === 4 && projects}
             {page === 5 && (
-              <section className="panel p-6 grid gap-4 justify-items-start">
-                <h2>デモデータの管理</h2>
-                <p>
-                  初期データはサンプルです。稼働中の表示は進行中のタスクから算出し、実際のエージェントには接続しません。
-                </p>
-                <p>
-                  変更はこのブラウザのローカルストレージに保存されます。秘密情報や個人情報は入力しないでください。
-                </p>
-                <p>
-                  履歴には削除した項目の名前も含め、最新500件を保存します。初期化で履歴もサンプルに戻ります。
-                </p>
-                <button
-                  className="secondary danger"
-                  onClick={() => open('reset')}
-                >
-                  デモデータを初期化
-                </button>
-              </section>
+              <>
+                {import.meta.env.DEV && <ConnectionCheck />}
+                <section className="panel p-6 grid gap-4 justify-items-start">
+                  <h2>デモデータの管理</h2>
+                  <p>
+                    初期データはサンプルです。稼働中の表示は進行中のタスクから算出し、実際のエージェントには接続しません。
+                  </p>
+                  <p>
+                    変更はこのブラウザのローカルストレージに保存されます。秘密情報や個人情報は入力しないでください。
+                  </p>
+                  <p>
+                    履歴には削除した項目の名前も含め、最新500件を保存します。初期化で履歴もサンプルに戻ります。
+                  </p>
+                  <button
+                    className="secondary danger"
+                    onClick={() => open('reset')}
+                  >
+                    デモデータを初期化
+                  </button>
+                </section>
+              </>
             )}
           </motion.div>
         </div>

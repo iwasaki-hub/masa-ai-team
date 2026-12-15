@@ -1,3 +1,5 @@
+import { Live } from './Live'
+import { Terminal } from 'lucide-react'
 import { AgentIcon } from './AgentIcon'
 import { ConnectionCheck } from './ConnectionCheck'
 import { useState, useRef } from 'react'
@@ -33,6 +35,7 @@ const pages = [
   ['アクティビティ', History],
   ['プロジェクト', FolderKanban],
   ['設定', Settings],
+  ...(import.meta.env.DEV ? [['Codex ライブ', Terminal] as const] : []),
 ] as const
 
 function App() {
@@ -150,7 +153,9 @@ function App() {
             <PanelLeft size={16} /> ワークスペース <ChevronRight size={14} />{' '}
             {pages[page][0]}
           </span>
-          <span className="demo">デモ環境・Codex未接続</span>
+          <span className="demo">
+            {page === 6 ? '実接続 · 読み取り専用' : 'デモ環境・Codex未接続'}
+          </span>
         </header>
         <div className="content">
           <div className="page-title">
@@ -251,6 +256,7 @@ function App() {
               </section>
             )}
             {page === 4 && projects}
+            {import.meta.env.DEV && page === 6 && <Live />}
             {page === 5 && (
               <>
                 {import.meta.env.DEV && <ConnectionCheck />}

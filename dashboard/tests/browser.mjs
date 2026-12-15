@@ -136,6 +136,26 @@ try {
   await visit('設定')
   assert.equal(await eco.isChecked(), false)
   assert.equal(requests, 1)
+  await click('メニューを開く')
+  await click('Codex ライブ')
+  await page.route('**/__masa/run', (route) =>
+    route.fulfill({
+      contentType: 'application/x-ndjson',
+      body:
+        [
+          { event: 'progress', text: '確認済み' },
+          { event: 'delta', text: 'テスト回答' },
+          { event: 'end', status: 'completed' },
+        ]
+          .map((x) => JSON.stringify(x))
+          .join('\n') + '\n',
+    }),
+  )
+  await field('Codex への依頼').fill('テスト')
+  page.once('dialog', (d) => d.accept())
+  await click('送信する')
+  await page.getByText('テスト回答').waitFor()
+  await page.getByRole('log').getByText('完了').waitFor()
   assert.deepEqual(errors, [])
   globalThis.console.log(
     'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',

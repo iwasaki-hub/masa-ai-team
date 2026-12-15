@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Cable } from 'lucide-react'
+import { usagePolicy, duration } from './usage'
+import { Cable, Leaf } from 'lucide-react'
 import { z } from 'zod'
 
 const messages = {
@@ -25,6 +26,7 @@ const response = z.object({
   windows: z
     .array(
       z.object({
+        resetsAt: z.number().int().positive().lt(1e11).nullable().default(null),
         used: z.number().min(0).max(100),
         minutes: z.number().positive().nullable(),
       }),
@@ -32,9 +34,38 @@ const response = z.object({
     .optional(),
 })
 type Result = z.infer<typeof response>
+const key = 'masa:eco:v1'
+const time = (ms: number) =>
+  new Date(ms).toLocaleString('ja-JP', {
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZoneName: 'short',
+  })
 export function ConnectionCheck() {
   const [pending, setPending] = useState(false)
   const [result, setResult] = useState<Result>()
+  const [eco, setEco] = useState(() => {
+    try {
+      return localStorage.getItem(key) !== 'off'
+    } catch {
+      return true
+    }
+  })
+  const [saveError, setSaveError] = useState(false)
+  const [checked, setChecked] = useState(0)
+  function toggle() {
+    try {
+      localStorage.setItem(key, eco ? 'off' : 'on')
+      setEco(!eco)
+      setSaveError(false)
+    } catch {
+      setSaveError(true)
+    }
+  }
+  const windows = result?.status === 'chatgpt' ? (result.windows ?? []) : []
+  const policy = usagePolicy(windows, eco, checked)
   async function run() {
     setPending(true)
     setResult(undefined)
@@ -52,6 +83,7 @@ export function ConnectionCheck() {
     } catch {
       setResult({ status: 'unavailable' })
     } finally {
+      setChecked(Date.now())
       setPending(false)
     }
   }
@@ -59,42 +91,116 @@ export function ConnectionCheck() {
     <section className="panel p-6 grid gap-4 justify-items-start mb-5">
       <h2 className="flex items-center gap-2">
         <Cable size={19} aria-hidden />
-        Codex 接続確認
+        Codex 利用枠
       </h2>
       <p>
         この PC の認証方式と利用枠を手動で確認します。AI
         への依頼やデモデータの変更はありません。
       </p>
-      <button className="secondary" disabled={pending} onClick={run}>
-        {pending ? '確認中…' : '接続を確認'}
-      </button>
-      <div role="status" className="grid gap-2">
+
+      <div className="flex flex-wrap items-center justify-between gap-3 w-full">
+        <button className="secondary" disabled={pending} onClick={run}>
+          {pending ? '確認中…' : result ? '利用枠を更新' : '接続を確認'}
+        </button>
+        {result && <small>確認日時 {time(checked)}</small>}
+      </div>
+      <div role="status" className="grid gap-3 w-full">
         {pending
           ? 'App Server に問い合わせています…'
           : result
             ? messages[result.status]
             : '未確認'}
         {result?.status === 'chatgpt' &&
-          (result.windows?.length ? (
-            result.windows.map(({ minutes, used }, i) => (
-              <p key={i}>
-                {minutes
-                  ? minutes % 1440 === 0
-                    ? minutes / 1440 + '日'
-                    : minutes % 60 === 0
-                      ? minutes / 60 + '時間'
-                      : minutes + '分'
-                  : '利用枠 ' + (i + 1)}
-                の利用率 {used}%
-              </p>
-            ))
+          (windows.length ? (
+            <>
+              <div className="grid gap-3 sm:grid-cols-2">
+                {windows.map(({ used, minutes, resetsAt }, i) => {
+                  const label = duration(minutes, i)
+                  const color =
+                    used >= 90 ? '#ff939d' : used >= 80 ? '#ffca78' : '#58d6b2'
+                  return (
+                    <div
+                      key={i}
+                      className="grid gap-3 rounded-xl border border-white/10 bg-white/[.025] p-4"
+                    >
+                      <div className="flex flex-wrap justify-between gap-2">
+                        <strong>{label}</strong>
+                        <span style={{ color }}>
+                          残り {Number((100 - used).toFixed(2))}%
+                        </span>
+                      </div>
+                      <div
+                        role="progressbar"
+                        aria-label={label + 'の使用率'}
+                        aria-valuenow={used}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        className="h-2 rounded-full bg-white/10 overflow-hidden"
+                      >
+                        <div
+                          className="h-full rounded-full"
+                          style={{ backgroundColor: color, width: used + '%' }}
+                        />
+                      </div>
+                      <small>
+                        使用率 {used}% · リセット予定{' '}
+                        {resetsAt ? time(resetsAt * 1000) : '未取得'}
+                      </small>
+                    </div>
+                  )
+                })}
+              </div>
+              <strong>
+                {policy.label}
+                {policy.maxAgents > 0
+                  ? ' · 同時実行の目安 ' + policy.maxAgents + '名まで'
+                  : ''}
+              </strong>
+            </>
           ) : (
             <p>利用枠は取得できませんでした。</p>
           ))}
       </div>
-      <small>
-        確認時点の結果です。確認後に切断し、エージェントの表示はデモのままです。
-      </small>
+      <div className="w-full border-t border-white/10 pt-4 grid gap-3">
+        <div className="flex justify-between items-center gap-2">
+          <h3 className="flex items-center gap-2">
+            <Leaf size={17} aria-hidden />
+            Eco モード
+          </h3>
+          <button
+            type="button"
+            className="secondary"
+            role="switch"
+            aria-label="Eco モード"
+            aria-checked={eco}
+            onClick={toggle}
+          >
+            <span
+              aria-hidden
+              className={
+                'rounded-full w-8 p-1 ' +
+                (eco ? 'bg-emerald-500' : 'bg-zinc-600')
+              }
+            >
+              <span
+                className={
+                  'block size-3 rounded-full bg-white ' + (eco ? 'ml-auto' : '')
+                }
+              />
+            </span>
+            {eco ? 'ON' : 'OFF'}
+          </button>
+        </div>
+        {saveError && <p role="alert">設定を保存できませんでした。</p>}
+        <p>
+          通常時は{eco ? '1名' : '最大2名'}
+          。いずれかの使用率が80%以上で1名、90%以上で新規実行を保留する設定です。
+        </p>
+        <small>
+          手動確認時点の判定です。現在は実行機能がないため、外部の Codex
+          やデモの稼働表示には影響しません。
+        </small>
+      </div>
     </section>
   )
 }

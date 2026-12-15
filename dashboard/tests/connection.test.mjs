@@ -34,7 +34,11 @@ test('ChatGPT only exposes usage windows and sends no model requests', async () 
     {
       result: {
         rateLimits: {
-          primary: { usedPercent: 0, windowDurationMins: 300 },
+          primary: {
+            usedPercent: 0,
+            windowDurationMins: 300,
+            resetsAt: 1800000000,
+          },
           secondary: { usedPercent: 101 },
           credits: 'private',
         },
@@ -43,7 +47,7 @@ test('ChatGPT only exposes usage windows and sends no model requests', async () 
   )
   expect(await probe(m.start)).toEqual({
     status: 'chatgpt',
-    windows: [{ used: 0, minutes: 300 }],
+    windows: [{ used: 0, minutes: 300, resetsAt: 1800000000 }],
   })
   expect(m.requests.map((r) => r.method)).toEqual([
     'initialize',

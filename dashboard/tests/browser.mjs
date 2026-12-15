@@ -93,6 +93,44 @@ try {
   await click('初期化する')
   await page.setViewportSize({ width: 375, height: 812 })
   for (const name of pages) await visit(name)
+  // Synthetic usage only. Never query the developer's account in the browser suite.
+  await visit('設定')
+  let requests = 0
+  await page.route('**/__masa/check', (route) => {
+    requests++
+    return route.fulfill({
+      json: {
+        status: 'chatgpt',
+        windows: [
+          {
+            used: 91,
+            minutes: 300,
+            resetsAt: Math.floor(Date.now() / 1000) + 3600,
+          },
+          { used: 23, minutes: 10080, resetsAt: null },
+        ],
+      },
+    })
+  })
+  const eco = page.getByRole('switch', { name: 'Eco モード' })
+  assert.equal(await eco.isChecked(), true)
+  await click('接続を確認')
+  await page.getByText('残り 9%', { exact: true }).waitFor()
+  await page.getByText('残り 77%', { exact: true }).waitFor()
+  await page.getByText(/制限中/).waitFor()
+  assert.equal(await page.getByRole('progressbar').count(), 2)
+  assert.ok(
+    await page.evaluate(
+      () =>
+        globalThis.document.documentElement.scrollWidth <=
+        globalThis.innerWidth,
+    ),
+  )
+  await eco.click()
+  await page.reload()
+  await visit('設定')
+  assert.equal(await eco.isChecked(), false)
+  assert.equal(requests, 1)
   assert.deepEqual(errors, [])
   globalThis.console.log(
     'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',

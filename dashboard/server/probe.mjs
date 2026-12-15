@@ -38,9 +38,14 @@ function limits(result) {
     )
       return []
     const mins = window.windowDurationMins
+    const reset = window.resetsAt
     return [
       {
         used: window.usedPercent,
+        resetsAt:
+          Number.isSafeInteger(reset) && reset > 0 && reset < 1e11
+            ? reset
+            : null,
         minutes: Number.isSafeInteger(mins) && mins > 0 ? mins : null,
       },
     ]

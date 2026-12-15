@@ -1,3 +1,4 @@
+import { liveSession } from './live.mjs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import process from 'node:process'
@@ -52,7 +53,7 @@ function limits(result) {
   })
 }
 
-export function probe(start = launch, timeout = 15000) {
+export function probe(start = launch, timeout = 15000, job) {
   return new Promise((resolveResult) => {
     let child
     try {
@@ -64,10 +65,15 @@ export function probe(start = launch, timeout = 15000) {
     const lines = createInterface({ input: child.stdout })
     let next = 1
     let finished = false
+    const session = job && liveSession(job, send, finish)
+    const cancel = () => finish('cancelled')
+    job?.signal.addEventListener('abort', cancel, { once: true })
     const timer = setTimeout(() => finish('timeout'), timeout)
     function finish(status, windows = []) {
       if (finished) return
       finished = true
+      job?.signal.removeEventListener('abort', cancel)
+      if (status === 'timeout' || status === 'cancelled') session?.stop()
       clearTimeout(timer)
       lines.close()
       child.stdin.end()
@@ -84,7 +90,9 @@ export function probe(start = launch, timeout = 15000) {
         } else child.kill('SIGKILL')
       }, 1000)
       child.once('close', () => clearTimeout(stop))
-      resolveResult(next === 3 ? { status: 'chatgpt', windows } : { status })
+      resolveResult(
+        !job && next === 3 ? { status: 'chatgpt', windows } : { status },
+      )
     }
     function send(message) {
       child.stdin.write(JSON.stringify(message) + '\n')
@@ -100,6 +108,8 @@ export function probe(start = launch, timeout = 15000) {
       } catch {
         return
       }
+      if (!reply) return
+      if (next === 4) return session.handle(reply)
       if (reply?.id !== next || reply.method) return
       if (reply.error || !reply.result) return finish('failed')
       if (next === 1) {
@@ -117,6 +127,16 @@ export function probe(start = launch, timeout = 15000) {
           method: 'account/rateLimits/read',
           params: { excludeResetCreditDetails: true },
         })
+      } else if (session) {
+        next = 4
+        const windows = limits(reply.result)
+        const raw = reply.result.rateLimits
+        if (
+          windows.length !==
+          [raw?.primary, raw?.secondary].filter(Boolean).length
+        )
+          return finish('unknown')
+        session.start(windows)
       } else finish('chatgpt', limits(reply.result))
     })
     send({

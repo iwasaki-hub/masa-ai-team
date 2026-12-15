@@ -122,3 +122,72 @@ test('reject nonlocal origins and simultaneous requests', async () => {
   expect(codes).toEqual([403, 403, 409, 200])
   expect(calls).toBe(1)
 })
+
+test('authenticated probe starts exactly one read-only turn and streams only its answer', async () => {
+  const m = mock(
+    { type: 'chatgpt' },
+    { result: { rateLimits: { primary: { usedPercent: 45 } } } },
+  )
+  const child = m.start()
+  const events = []
+  const write = (message) => child.stdout.write(JSON.stringify(message) + '\n')
+  child.stdin.on('data', (data) => {
+    const { id } = JSON.parse(data.toString())
+    if (id === 4)
+      write({
+        id,
+        result: {
+          thread: { id: 'thread' },
+          sandbox: { type: 'readOnly' },
+          modelProvider: 'openai',
+        },
+      })
+    if (id === 5) {
+      write({ id, result: { turn: { id: 'turn' } } })
+      write({
+        method: 'item/agentMessage/delta',
+        params: {
+          threadId: 'thread',
+          turnId: 'turn',
+          itemId: 'one',
+          delta: 'OK',
+        },
+      })
+      write({
+        method: 'turn/completed',
+        params: {
+          threadId: 'thread',
+          turn: { id: 'turn', status: 'completed' },
+        },
+      })
+    }
+  })
+  const result = await probe(m.start, 1000, {
+    prompt: 'test',
+    emit: (e) => events.push(e),
+    signal: new globalThis.AbortController().signal,
+  })
+  expect(result.status).toBe('completed')
+  expect(events.at(-1)).toEqual({ event: 'delta', text: 'OK' })
+  expect(m.requests.filter((r) => r.method === 'turn/start')).toHaveLength(1)
+})
+test('invalid second window blocks the turn even when first is available', async () => {
+  const m = mock(
+    { type: 'chatgpt' },
+    {
+      result: {
+        rateLimits: {
+          primary: { usedPercent: 1 },
+          secondary: { usedPercent: -1 },
+        },
+      },
+    },
+  )
+  const result = await probe(m.start, 1000, {
+    prompt: 'test',
+    emit: () => {},
+    signal: new globalThis.AbortController().signal,
+  })
+  expect(result.status).toBe('unknown')
+  expect(m.requests.at(-1).method).toBe('account/rateLimits/read')
+})

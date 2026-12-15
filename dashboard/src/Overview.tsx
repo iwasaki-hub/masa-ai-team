@@ -1,3 +1,4 @@
+import { AgentIcon } from './AgentIcon'
 import {
   ArrowUpRight,
   Bot,
@@ -17,14 +18,6 @@ type Agent = (typeof agents)[number]
 export function assigned(tasks: Task[], id: string) {
   return tasks.filter((t) => t.agent === id)
 }
-export function AgentIcon({ agent: a }: { agent: Agent }) {
-  return (
-    <span className="avatar" style={{ color: a.color }}>
-      <a.icon size={19} />
-    </span>
-  )
-}
-
 export function Metrics() {
   const { tasks } = useTeam()
   const active = tasks.filter((t) => t.status === '進行中')
@@ -107,7 +100,8 @@ export function Roster({
           >
             <AgentIcon agent={a} />
             <span>
-              <strong>{a.name}</strong>
+              <strong style={{ color: a.color }}>{a.character}</strong>{' '}
+              <span className="muted text-xs">{a.name}</span>
               <small>{a.role}</small>
             </span>
             <span className={current ? 'badge active' : 'badge'}>

@@ -1,3 +1,4 @@
+import { AgentIcon } from './AgentIcon'
 import { ConnectionCheck } from './ConnectionCheck'
 import { useState, useRef } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -22,7 +23,7 @@ import {
 import { useTeam } from './store'
 import { Board } from './Board'
 import { Dialog, Editor, type Selection } from './Editor'
-import { ActivityList, AgentIcon, assigned, Metrics, Roster } from './Overview'
+import { ActivityList, assigned, Metrics, Roster } from './Overview'
 import './style.css'
 
 const pages = [
@@ -278,7 +279,10 @@ function App() {
       </main>
       {selection &&
         (selection !== 'reset' && 'role' in selection ? (
-          <Dialog title={selection.name} close={close}>
+          <Dialog
+            title={selection.character + ' · ' + selection.name}
+            close={close}
+          >
             <div className="flex items-center gap-3">
               <AgentIcon agent={selection} />
               {selection.role}

@@ -1,5 +1,6 @@
+import { relative } from 'node:path'
 // A single ephemeral, read-only turn. Never forward raw RPC payloads.
-export function liveSession({ prompt, emit }, send, finish) {
+export function liveSession({ prompt, emit, cwd }, send, finish) {
   let threadId, turnId
   let stage = 4
   const streamed = new Set()
@@ -26,6 +27,7 @@ export function liveSession({ prompt, emit }, send, finish) {
       id: 4,
       method: 'thread/start',
       params: {
+        cwd,
         ephemeral: true,
         sandbox: 'read-only',
         approvalPolicy: 'never',
@@ -50,6 +52,9 @@ export function liveSession({ prompt, emit }, send, finish) {
         threadId = result.thread?.id
         if (
           !threadId ||
+          (cwd &&
+            (typeof result.cwd !== 'string' ||
+              relative(cwd, result.cwd) !== '')) ||
           result.sandbox?.type !== 'readOnly' ||
           result.modelProvider !== 'openai'
         )
@@ -60,6 +65,7 @@ export function liveSession({ prompt, emit }, send, finish) {
           id: 5,
           method: 'turn/start',
           params: {
+            cwd,
             threadId,
             input: [{ type: 'text', text: prompt }],
             approvalPolicy: 'never',

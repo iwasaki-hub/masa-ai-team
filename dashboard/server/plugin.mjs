@@ -1,14 +1,20 @@
+import { registry } from './projects.mjs'
 import { probe } from './probe.mjs'
-export function connectionCheck(check = probe, execute = probe) {
+export function connectionCheck(
+  check = probe,
+  execute = probe,
+  projects = registry(),
+) {
   let busy = false
   return {
     name: 'masa-local-check',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        const registration = req.url === '/__masa/projects'
         const live = req.url === '/__masa/run'
         res.setHeader('X-Frame-Options', 'DENY')
-        if (!live && req.url !== '/__masa/check') return next()
+        if (!registration && !live && req.url !== '/__masa/check') return next()
         res.setHeader('Cache-Control', 'no-store')
         const host = '127.0.0.1:5173'
         if (
@@ -28,21 +34,29 @@ export function connectionCheck(check = probe, execute = probe) {
         }
         busy = true
         try {
-          if (live) {
+          if (live || registration) {
             if (
               req.headers['content-type'] !== 'application/json' ||
-              req.headers['x-masa-confirm'] !== 'run' ||
+              req.headers['x-masa-confirm'] !== (live ? 'run' : 'projects') ||
               !(Number(req.headers['content-length']) <= 10000)
             )
               return res.writeHead(400).end()
             let body = ''
             req.setEncoding('utf8')
             for await (const chunk of req) body += chunk
-            let prompt
+            let prompt, cwd
             try {
-              prompt = JSON.parse(body)?.prompt?.trim()
+              const data = JSON.parse(body)
+              if (registration) {
+                const result = await projects.update(data)
+                return res
+                  .writeHead(200, { 'Content-Type': 'application/json' })
+                  .end(JSON.stringify(result))
+              }
+              prompt = data.prompt?.trim()
+              cwd = await projects.target(data.projectId, data.branch)
             } catch {
-              prompt = ''
+              return res.writeHead(422).end()
             }
             if (!prompt || prompt.length > 2000) return res.writeHead(400).end()
             const control = new globalThis.AbortController()
@@ -57,6 +71,7 @@ export function connectionCheck(check = probe, execute = probe) {
             emit({ event: 'progress', text: '認証と利用枠を確認中' })
             const { status } = await execute(undefined, 120000, {
               prompt,
+              cwd,
               emit,
               signal: control.signal,
             })

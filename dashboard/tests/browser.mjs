@@ -138,23 +138,44 @@ try {
   assert.equal(requests, 1)
   await click('メニューを開く')
   await click('Codex ライブ')
-  await page.route('**/__masa/run', (route) =>
+  const picker = page.getByRole('group', { name: '担当エージェント' })
+  assert.equal(await picker.getByRole('button').count(), 6)
+  await picker.getByRole('button', { name: /MUSE/ }).click()
+  let selected
+  await page.route('**/__masa/run', (route) => {
+    selected = route.request().postDataJSON().agentId
     route.fulfill({
       contentType: 'application/x-ndjson',
       body:
         [
           { event: 'progress', text: '確認済み' },
-          { event: 'delta', text: 'テスト回答' },
+          {
+            event: 'delta',
+            text: '## 概要\n\n- **テスト回答**\n- `code`\n\n![x](https://example.org/test.png)',
+          },
           { event: 'end', status: 'completed' },
         ]
           .map((x) => JSON.stringify(x))
           .join('\n') + '\n',
-    }),
-  )
+    })
+  })
   await field('Codex への依頼').fill('テスト')
   page.once('dialog', (d) => d.accept())
   await click('送信する')
-  await page.getByText('テスト回答').waitFor()
+  await page
+    .locator('.live-answer li strong')
+    .filter({ hasText: 'テスト回答' })
+    .waitFor()
+  assert.equal(selected, 'ux')
+  assert.equal(await page.locator('.live-answer img').count(), 0)
+  assert.equal(await page.locator('.live-answer code').innerText(), 'code')
+  assert.ok(
+    await page.evaluate(
+      () =>
+        globalThis.document.documentElement.scrollWidth <=
+        globalThis.innerWidth,
+    ),
+  )
   await page.getByRole('log').getByText('完了').waitFor()
   assert.deepEqual(errors, [])
   globalThis.console.log(

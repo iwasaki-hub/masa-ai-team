@@ -1,6 +1,6 @@
 import { relative } from 'node:path'
 // A single ephemeral, read-only turn. Never forward raw RPC payloads.
-export function liveSession({ prompt, emit, cwd }, send, finish) {
+export function liveSession({ prompt, emit, cwd, profile = '' }, send, finish) {
   let threadId, turnId
   let stage = 4
   const streamed = new Set()
@@ -39,6 +39,8 @@ export function liveSession({ prompt, emit, cwd }, send, finish) {
           web_search: 'disabled',
         },
         developerInstructions:
+          profile +
+          '\n' +
           '日本語で簡潔に回答。読み取り専用。外部連携、再委任、秘密情報の取得や表示は禁止。',
       },
     })

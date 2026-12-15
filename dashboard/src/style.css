@@ -597,3 +597,52 @@ dialog .avatar {
     width: 86px;
   }
 }
+
+.specialist {
+  flex-direction: column;
+  justify-content: center;
+  border: 1px solid var(--border);
+  padding: 12px 5px;
+  gap: 4px;
+  border-radius: 12px;
+}
+.specialist[aria-pressed='true'] {
+  background: #ffffff0e;
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+.specialist[aria-pressed='true'] strong::before {
+  content: '✓ ';
+}
+.live-answer {
+  overflow-wrap: anywhere;
+  line-height: 1.8;
+}
+.live-answer > * + * {
+  margin-top: 0.8em;
+}
+.live-answer :is(h3, h4, h5, h6) {
+  font-weight: 700;
+  font-size: 1.12em;
+}
+.live-answer ul {
+  list-style: disc;
+}
+.live-answer ol {
+  list-style: decimal;
+}
+.live-answer :is(ul, ol) {
+  padding-left: 1.6em;
+}
+.live-answer pre {
+  overflow: auto;
+  padding: 14px;
+  background: #101114;
+  border-radius: 8px;
+}
+.live-answer code {
+  color: #a6ddff;
+}
+.live-answer blockquote {
+  border-left: 3px solid #ac91ff;
+  padding-left: 12px;
+}

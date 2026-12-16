@@ -8,7 +8,6 @@ import { Send, Square } from 'lucide-react'
 
 const labels: Record<string, string> = {
   duplicate: '同じ文章がすでに末尾にあります。',
-  mixed: '改行コードが混在しています。LF または CRLF に統一してください。',
   mismatch:
     '原文を一意に特定できません。末尾への追加には「末尾に追記」を選択してください。',
   unchanged: '変更前後が同じです。',

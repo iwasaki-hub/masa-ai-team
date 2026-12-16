@@ -162,3 +162,28 @@ test.each(['a\na\n', 'a\r\na\r\n', 'a\na', ''])(
     expect(() => api.propose(next, change)).toThrow('duplicate')
   },
 )
+
+test.each([
+  ['A\r\nB\n', 'A\r\nB\n追記\n'],
+  ['A\nB\r\n', 'A\nB\r\n追記\r\n'],
+  ['A\r\nB\nC', 'A\r\nB\nC\n追記\n'],
+  ['\uFEFFA\nB\r\nC', '\uFEFFA\nB\r\nC\r\n追記\r\n'],
+])('preserve mixed endings on append %j', async (input, expected) => {
+  await writeFile(path, input)
+  const p = api.propose(
+    await prepare(data, root),
+    JSON.stringify({ append: '追記' }),
+  )
+  expect(await readFile(path, 'utf8')).toBe(input)
+  await api.decide({ ...data, token: p.token, action: 'approve' })
+  expect(await readFile(path, 'utf8')).toBe(expected)
+})
+test('replace normalized context without changing surrounding line endings', async () => {
+  await writeFile(path, '前\r\nA\nB\r\n後\n')
+  const p = api.propose(
+    await prepare(data, root),
+    JSON.stringify({ before: 'A\nB\n後', after: 'X\nY\n後' }),
+  )
+  await api.decide({ ...data, token: p.token, action: 'approve' })
+  expect(await readFile(path, 'utf8')).toBe('前\r\nX\nY\r\n後\n')
+})

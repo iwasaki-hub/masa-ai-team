@@ -54,6 +54,35 @@ export async function prepare(data, root) {
   return { file, projectId, branch, root, text }
 }
 
+// Keep the original bytes outside the smallest changed span, even when
+// the model includes unchanged surrounding lines in its replacement.
+function restoreEndings(original, source, updated) {
+  let start = 0
+  while (start < source.length && source[start] === updated[start]) start++
+  let end = source.length
+  let tail = updated.length
+  while (end > start && tail > start && source[end - 1] === updated[tail - 1]) {
+    end--
+    tail--
+  }
+  const endings = original.match(/\r?\n/g) ?? []
+  const offset = source.slice(0, start).split('\n').length - 1
+  const removed = source.slice(start, end).split('\n').length - 1
+  const fallback = endings[offset + removed - 1] ?? endings[offset] ?? '\n'
+  let index = 0
+  const replacement = updated
+    .slice(start, tail)
+    .replace(/\n/g, () =>
+      index < removed ? endings[offset + index++] : fallback,
+    )
+  const prefix =
+    start + endings.slice(0, offset).filter((e) => e.length === 2).length
+  const suffix =
+    end +
+    endings.slice(0, offset + removed).filter((e) => e.length === 2).length
+  return original.slice(0, prefix) + replacement + original.slice(suffix)
+}
+
 export function approvals(projects) {
   const pending = new Map()
   function propose(base, answer) {
@@ -75,8 +104,6 @@ export function approvals(projects) {
       /\r(?!\n)/.test(after)
     )
       throw Error()
-    if (base.text.includes('\r\n') && /(^|[^\r])\n/.test(base.text))
-      throw Error('mixed')
     let updated
     if (append) {
       if (Object.keys(change).length !== 1 || !after.trim()) throw Error()
@@ -101,9 +128,7 @@ export function approvals(projects) {
       throw Error()
     const token = randomUUID()
     const diff = createPatch(base.file, source, updated)
-    const text = base.text.includes('\r\n')
-      ? updated.replaceAll('\n', '\r\n')
-      : updated
+    const text = restoreEndings(base.text, source, updated)
     if (Buffer.byteLength(text) > 131072) throw Error()
     if (pending.size >= 16) pending.delete(pending.keys().next().value)
     pending.set(token, { base, text, expires: Date.now() + 600000 })

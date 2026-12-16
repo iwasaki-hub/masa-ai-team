@@ -57,33 +57,46 @@ export async function prepare(data, root) {
 export function approvals(projects) {
   const pending = new Map()
   function propose(base, answer) {
-    const { before, after } = JSON.parse(
+    const change = JSON.parse(
       answer
         .trim()
         .replace(/^\x60{3}(?:json)?\s*/i, '')
         .replace(/\s*\x60{3}$/, ''),
     )
-    if (
-      typeof before !== 'string' ||
-      !before ||
-      typeof after !== 'string' ||
-      after.includes('\0') ||
-      after.length > 16000
-    )
-      throw Error()
     const normalize = (s) => s.replace(/\r\n/g, '\n')
-    const source = normalize(base.text),
-      old = normalize(before)
-    const i = source.indexOf(old)
+    const source = normalize(base.text)
+    const append = Object.hasOwn(change, 'append')
+    const { before } = change
+    const after = append ? change.append : change.after
     if (
-      i < 0 ||
-      source.lastIndexOf(old) !== i ||
-      old === normalize(after) ||
-      (base.text.includes('\r\n') && /(^|[^\r])\n/.test(base.text))
+      typeof after !== 'string' ||
+      after.length > 16000 ||
+      after.includes('\0') ||
+      /\r(?!\n)/.test(after)
     )
       throw Error()
-    const updated =
-      source.slice(0, i) + normalize(after) + source.slice(i + old.length)
+    if (base.text.includes('\r\n') && /(^|[^\r])\n/.test(base.text))
+      throw Error('mixed')
+    let updated
+    if (append) {
+      if (Object.keys(change).length !== 1 || !after.trim()) throw Error()
+      const addition = normalize(after)
+      if (source.trimEnd().endsWith(addition.trimEnd()))
+        throw Error('duplicate')
+      updated =
+        source +
+        (source && !source.endsWith('\n') ? '\n' : '') +
+        addition +
+        (addition.endsWith('\n') ? '' : '\n')
+    } else {
+      if (typeof before !== 'string' || !before) throw Error()
+      const old = normalize(before)
+      const i = source.indexOf(old)
+      if (i < 0 || source.lastIndexOf(old) !== i) throw Error('mismatch')
+      if (old === normalize(after)) throw Error('unchanged')
+      updated =
+        source.slice(0, i) + normalize(after) + source.slice(i + old.length)
+    }
     if (!updated.trim() || /[\u202a-\u202e\u2066-\u2069]/u.test(updated))
       throw Error()
     const token = randomUUID()

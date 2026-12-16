@@ -7,8 +7,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Send, Square } from 'lucide-react'
 
 const labels: Record<string, string> = {
+  duplicate: '同じ文章がすでに末尾にあります。',
+  mixed: '改行コードが混在しています。LF または CRLF に統一してください。',
+  mismatch:
+    '原文を一意に特定できません。末尾への追加には「末尾に追記」を選択してください。',
+  unchanged: '変更前後が同じです。',
   invalidProposal:
-    '原文に一意に一致する変更案を作れませんでした。範囲を小さくして再依頼してください。',
+    '変更案の形式または内容を検証できません。末尾への追加には「末尾に追記」を選択してください。',
+
   completed: '完了',
   limited: '使用率90%以上のため送信を保留しました。',
   unknown: '利用枠が不明なため送信を保留しました。',
@@ -21,7 +27,10 @@ const labels: Record<string, string> = {
 }
 export function Live() {
   const [proposal, setProposal] = useState<Proposal>()
-  const [editing, setEditing] = useState(false)
+  const [mode, setMode] = useState('read')
+  const editing = mode !== 'read'
+  const literal = mode === 'append'
+  const [addition, setAddition] = useState('')
   const [file, setFile] = useState('')
   const [applying, lock] = useState(false)
   const [agent, choose] = useState(agents[0])
@@ -39,18 +48,19 @@ export function Live() {
       (editing && !file.trim()) ||
       controller.current ||
       !target?.branch ||
-      !prompt.trim() ||
-      !window.confirm(
-        agent.character +
-          ' · ' +
-          agent.role +
-          '\n' +
-          target.path +
-          '\n' +
-          target.branch +
-          (editing ? '\n変更案のみ · ' + file.trim() : '') +
-          '\nChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
-      )
+      !(literal ? addition : prompt).trim() ||
+      (!literal &&
+        !window.confirm(
+          agent.character +
+            ' · ' +
+            agent.role +
+            '\n' +
+            target.path +
+            '\n' +
+            target.branch +
+            (editing ? '\n変更案のみ · ' + file.trim() : '') +
+            '\nChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
+        ))
     )
       return
     const c = new AbortController()
@@ -67,7 +77,8 @@ export function Live() {
           'X-Masa-Confirm': 'run',
         },
         body: JSON.stringify({
-          prompt,
+          literal,
+          prompt: literal ? addition : prompt,
           file: editing ? file.trim() : undefined,
           agentId: agent.id,
           projectId: target.id,
@@ -128,7 +139,8 @@ export function Live() {
       <ProjectPicker
         running={blocked}
         onSelect={(p) => {
-          setEditing(false)
+          setMode('read')
+          setAddition('')
           setFile('')
           select(p)
           show('')
@@ -151,7 +163,8 @@ export function Live() {
               style={{ borderColor: agent.id === a.id ? a.color : undefined }}
               onClick={() => {
                 if (agent.id !== a.id) {
-                  setEditing(false)
+                  setMode('read')
+                  setAddition('')
                   setFile('')
                   choose(a)
                   show('')
@@ -180,10 +193,11 @@ export function Live() {
             <label htmlFor="mode">実行モード</label>
             <select
               id="mode"
-              value={editing ? 'edit' : 'read'}
-              onChange={(e) => setEditing(e.target.value === 'edit')}
+              value={mode}
+              onChange={(e) => setMode(e.target.value)}
             >
               <option value="read">読み取り専用</option>
+              <option value="append">末尾に追記 · AI通信なし</option>
               <option value="edit">編集 · 承認後に適用</option>
             </select>
             {editing && (
@@ -206,22 +220,32 @@ export function Live() {
           </fieldset>
         )}
         <label className="font-bold" htmlFor="instruction">
-          Codex への依頼
+          {literal ? '追記する本文' : 'Codex への依頼'}
         </label>
         <p className="muted">
-          選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。
+          {literal
+            ? '文章だけを入力してください。改行を補い、承認後に追記します。'
+            : '選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。'}
         </p>
         <textarea
           id="instruction"
           rows={4}
           maxLength={2000}
           disabled={blocked}
-          value={prompt}
-          onChange={(e) => edit(e.target.value)}
-          placeholder="例　このダッシュボードの機能を3行で説明して"
+          value={literal ? addition : prompt}
+          onChange={(e) => (literal ? setAddition : edit)(e.target.value)}
+          placeholder={
+            literal
+              ? 'Masa AI Teamによる動作検証'
+              : '例　このダッシュボードの機能を3行で説明して'
+          }
         />
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <small>同時1件 · 最長2分 · 使用率90%以上で保留</small>
+          <small>
+            {literal
+              ? 'ローカル処理'
+              : '同時1件 · 最長2分 · 使用率90%以上で保留'}
+          </small>
           {running ? (
             <button
               className="secondary danger"
@@ -236,7 +260,7 @@ export function Live() {
               disabled={
                 blocked ||
                 (editing && !file.trim()) ||
-                !prompt.trim() ||
+                !(literal ? addition : prompt).trim() ||
                 !target?.branch
               }
               onClick={run}
@@ -247,7 +271,10 @@ export function Live() {
           )}
         </div>
         <small>
-          送信すると利用枠を消費します。画面を移動すると停止を要求し、表示内容を消去します。
+          {literal
+            ? 'AI利用枠を消費しません。'
+            : '送信すると利用枠を消費します。'}
+          画面を移動すると停止を要求し、表示内容を消去します。
         </small>
       </div>
       <div className="panel p-5 grid gap-3">

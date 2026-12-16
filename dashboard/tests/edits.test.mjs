@@ -144,3 +144,21 @@ test('HTTP proposal and approval use a single final message', async () => {
   })
   expect(await readFile(path, 'utf8')).toBe('one\r\nthree\r\n')
 })
+test.each(['a\na\n', 'a\r\na\r\n', 'a\na', ''])(
+  'append to %j only after approval',
+  async (text) => {
+    await writeFile(path, text)
+    const change = JSON.stringify({ append: 'Masa AI Teamによる動作検証' })
+    const p = api.propose(await prepare(data, root), change)
+    expect(await readFile(path, 'utf8')).toBe(text)
+    await api.decide({ ...data, token: p.token, action: 'approve' })
+    expect(await readFile(path, 'utf8')).toBe(
+      text +
+        (text && !text.endsWith('\n') ? '\n' : '') +
+        'Masa AI Teamによる動作検証' +
+        (text.includes('\r') ? '\r\n' : '\n'),
+    )
+    const next = await prepare(data, root)
+    expect(() => api.propose(next, change)).toThrow('duplicate')
+  },
+)

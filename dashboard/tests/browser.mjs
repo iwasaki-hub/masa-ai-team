@@ -252,6 +252,50 @@ try {
   )
   await click('下書きをクリア')
   assert.equal(await field('Codex への依頼').inputValue(), '')
+  const calls = []
+  let limited = false
+  await page.route('**/__masa/run', (route) => {
+    const data = route.request().postDataJSON()
+    calls.push(data)
+    const text =
+      data.agentId === 'product'
+        ? JSON.stringify([
+            { agent: 'ux', task: '画面評価' },
+            { agent: 'quality', task: '品質評価' },
+          ])
+        : data.agentId + 'の見解'
+    return route.fulfill({
+      body:
+        JSON.stringify({ event: 'delta', text }) +
+        '\n' +
+        JSON.stringify({
+          event: 'end',
+          status: limited && data.agentId === 'ux' ? 'limited' : 'completed',
+        }) +
+        '\n',
+    })
+  })
+  await click('NAVI チーム計画')
+  await field('チームの目標').fill('検索画面の検証')
+  await click('計画を作成')
+  await button('計画を承認して実行').waitFor()
+  assert.equal(calls.length, 1)
+  await click('計画を破棄')
+  await click('計画を作成')
+  await click('計画を承認して実行')
+  await page.getByText('全工程が完了しました。').waitFor()
+  assert.deepEqual(
+    calls.map((c) => c.agentId),
+    ['product', 'product', 'ux', 'quality'],
+  )
+  assert.match(calls[3].prompt, /uxの見解/)
+  assert.ok(calls.every((c) => !c.file && !c.literal))
+  limited = true
+  await click('新しい計画へ')
+  await click('計画を作成')
+  await click('計画を承認して実行')
+  await page.getByText(/MUSE · 使用率90%以上/).waitFor()
+  assert.equal(calls.length, 6)
   assert.deepEqual(errors, [])
   globalThis.console.log(
     'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',

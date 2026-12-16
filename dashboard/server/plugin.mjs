@@ -50,7 +50,7 @@ export function connectionCheck(
             let body = ''
             req.setEncoding('utf8')
             for await (const chunk of req) body += chunk
-            let prompt, cwd, profile, base, literal
+            let prompt, cwd, profile, base, literal, finalOnly
             try {
               const data = JSON.parse(body)
               if (decision) {
@@ -70,6 +70,7 @@ export function connectionCheck(
               } catch {
                 return res.writeHead(400).end()
               }
+              finalOnly = data.finalOnly === true && data.file === undefined
               literal = data.literal === true
               prompt = literal ? data.prompt : data.prompt?.trim()
               cwd = await projects.target(data.projectId, data.branch)
@@ -118,7 +119,7 @@ export function connectionCheck(
                   profile,
                   cwd,
                   emit: (data) => {
-                    if (base && data.event === 'delta') {
+                    if ((base || finalOnly) && data.event === 'delta') {
                       answer += data.text
                       return
                     }
@@ -129,6 +130,8 @@ export function connectionCheck(
                   },
                   signal: control.signal,
                 })
+            if (finalOnly && status === 'completed')
+              emit({ event: 'delta', text: finalMessage ?? answer })
             if (base && status === 'completed' && !control.signal.aborted) {
               try {
                 emit(edits.propose(base, finalMessage ?? answer))

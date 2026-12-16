@@ -50,7 +50,7 @@ export function connectionCheck(
             let body = ''
             req.setEncoding('utf8')
             for await (const chunk of req) body += chunk
-            let prompt, cwd, profile, base
+            let prompt, cwd, profile, base, literal
             try {
               const data = JSON.parse(body)
               if (decision) {
@@ -70,7 +70,8 @@ export function connectionCheck(
               } catch {
                 return res.writeHead(400).end()
               }
-              prompt = data.prompt?.trim()
+              literal = data.literal === true
+              prompt = literal ? data.prompt : data.prompt?.trim()
               cwd = await projects.target(data.projectId, data.branch)
               if (data.file !== undefined) {
                 try {
@@ -81,12 +82,18 @@ export function connectionCheck(
                 profile +=
                   '\n対象は ' +
                   base.file +
-                  ' のみ。編集せず、このファイルを読み、最終回答には JSON オブジェクトのみを返す。形式 {"before":"一意に一致する連続した原文","after":"置換後の内容"}。必要な周辺行を含む最小の1箇所。説明、コードフェンス不要。'
+                  ' のみ。編集せず、このファイルを読み、最終回答には JSON オブジェクトのみを返す。末尾への追記なら必ず {"append":"追加する文章のみ"} とし、原文は含めない。その他の置換は {"before":"一意に一致する連続した原文","after":"置換後の内容"}。必要な周辺行を含む最小の1箇所。説明、コードフェンス不要。'
               }
             } catch {
               return res.writeHead(422).end()
             }
-            if (!prompt || prompt.length > 2000) return res.writeHead(400).end()
+            if (
+              typeof prompt !== 'string' ||
+              !prompt.trim() ||
+              prompt.length > 2000 ||
+              (literal && !base)
+            )
+              return res.writeHead(400).end()
             const control = new globalThis.AbortController()
             res.once('close', () => control.abort())
             if (res.destroyed) return
@@ -96,30 +103,44 @@ export function connectionCheck(
             const emit = (data) => {
               if (!res.destroyed) res.write(JSON.stringify(data) + '\n')
             }
-            emit({ event: 'progress', text: '認証と利用枠を確認中' })
-            let answer = ''
+            if (literal)
+              emit({
+                event: 'progress',
+                text: '末尾への追記差分を作成中（AI通信なし）',
+              })
+            else emit({ event: 'progress', text: '認証と利用枠を確認中' })
+            let answer = literal ? JSON.stringify({ append: prompt }) : ''
             let finalMessage
-            let { status } = await execute(undefined, 120000, {
-              prompt,
-              profile,
-              cwd,
-              emit: (data) => {
-                if (base && data.event === 'delta') {
-                  answer += data.text
-                  return
-                }
-                emit(data)
-              },
-              onMessage: (text) => {
-                if (base) finalMessage = text
-              },
-              signal: control.signal,
-            })
+            let { status } = literal
+              ? { status: 'completed' }
+              : await execute(undefined, 120000, {
+                  prompt,
+                  profile,
+                  cwd,
+                  emit: (data) => {
+                    if (base && data.event === 'delta') {
+                      answer += data.text
+                      return
+                    }
+                    emit(data)
+                  },
+                  onMessage: (text) => {
+                    if (base) finalMessage = text
+                  },
+                  signal: control.signal,
+                })
             if (base && status === 'completed' && !control.signal.aborted) {
               try {
                 emit(edits.propose(base, finalMessage ?? answer))
-              } catch {
-                status = 'invalidProposal'
+              } catch (err) {
+                status = [
+                  'mixed',
+                  'duplicate',
+                  'mismatch',
+                  'unchanged',
+                ].includes(err?.message)
+                  ? err.message
+                  : 'invalidProposal'
               }
             }
             emit({ event: 'end', status })

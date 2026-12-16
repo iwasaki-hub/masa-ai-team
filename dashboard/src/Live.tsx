@@ -1,3 +1,4 @@
+import { TeamPlan } from './TeamPlan'
 import { HandoffPanel, History } from './HandoffPanel'
 import {
   draft,
@@ -51,7 +52,9 @@ export function Live() {
   const [answer, show] = useState('')
   const [logs, log] = useState<string[]>([])
   const [running, setRunning] = useState(false)
-  const blocked = running || applying || !!proposal
+  const [team, setTeam] = useState(false)
+  const [working, setWorking] = useState(false)
+  const blocked = working || running || applying || !!proposal
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
   const key = historyKey(target?.id ?? '', target?.branch ?? '')
@@ -64,13 +67,17 @@ export function Live() {
       warn(true)
     }
   }
-  function record(status: string) {
+  function record(
+    status: string,
+    member = agent,
+    from = literal ? '' : source,
+  ) {
     save(
       [
         {
           at: Date.now(),
-          agent: agent.character,
-          from: literal ? '' : source,
+          agent: member.character,
+          from,
           status,
         },
         ...readHistory(key),
@@ -206,234 +213,257 @@ export function Live() {
           log([])
         }}
       />
-      <fieldset
-        className="panel p-5 grid gap-3"
-        disabled={blocked}
-        aria-label="担当エージェント"
+      <button
+        className="secondary"
+        disabled={blocked || !target?.branch}
+        onClick={() => setTeam(!team)}
       >
-        <h2>担当エージェント</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
-          {agents.map((a) => (
-            <button
-              key={a.id}
-              type="button"
-              aria-pressed={agent.id === a.id}
-              className="specialist"
-              style={{ borderColor: agent.id === a.id ? a.color : undefined }}
-              onClick={() => {
-                if (agent.id !== a.id) {
-                  setMode('read')
-                  setAddition('')
-                  setFile('')
-                  if (source) edit('')
-                  remember(undefined)
-                  setSource('')
-                  choose(a)
-                  show('')
-                  log([])
-                }
-              }}
-            >
-              <AgentIcon agent={a} />
-              <strong style={{ color: a.color }}>{a.character}</strong>
-              <small>{a.name}</small>
-            </button>
-          ))}
-        </div>
-        <p>
-          {agent.role} ·{' '}
-          {agent.id === 'builder'
-            ? 'コード分析・実装方針の提案'
-            : agent.id === 'quality'
-              ? 'テスト設計・品質確認の提案'
-              : agent.job}
-        </p>
-      </fieldset>
-      <div className="panel p-5 grid gap-3">
-        {agent.id === 'builder' && (
-          <fieldset disabled={blocked} className="grid gap-2">
-            <label htmlFor="mode">実行モード</label>
-            <select
-              id="mode"
-              value={mode}
-              onChange={(e) => setMode(e.target.value)}
-            >
-              <option value="read">読み取り専用</option>
-              <option value="append">末尾に追記 · AI通信なし</option>
-              <option value="edit">編集 · 承認後に適用</option>
-            </select>
-            {editing && (
-              <>
-                <label htmlFor="file">
-                  対象ファイル（プロジェクトからの相対パス）
-                </label>
-                <input
-                  id="file"
-                  placeholder="src/App.tsx"
-                  value={file}
-                  onChange={(e) => setFile(e.target.value)}
-                />
-                <small>
-                  既存の TS / JS / CSS / Markdown / Vue / Svelte
-                  1ファイル、1箇所。未保存の作業を先に保存してください。
-                </small>
-              </>
-            )}
-          </fieldset>
-        )}
-        <label className="font-bold" htmlFor="instruction">
-          {literal ? '追記する本文' : 'Codex への依頼'}
-        </label>
-        <p className="muted">
-          {literal
-            ? '文章だけを入力してください。改行を補い、承認後に追記します。'
-            : '選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。'}
-        </p>
-        {source && !literal && (
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2"
+        {team ? '個別依頼に戻る' : 'NAVI チーム計画'}
+      </button>
+      {team ? (
+        target?.branch && (
+          <TeamPlan
+            key={key}
+            target={target}
+            lock={setWorking}
+            labels={labels}
+            record={record}
+          />
+        )
+      ) : (
+        <>
+          <fieldset
+            className="panel p-5 grid gap-3"
+            disabled={blocked}
+            aria-label="担当エージェント"
           >
-            <strong>
-              {source} → {agent.character} · 引き継ぎ資料を含む依頼
-            </strong>
-            <button
-              className="secondary"
+            <h2>担当エージェント</h2>
+            <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2">
+              {agents.map((a) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  aria-pressed={agent.id === a.id}
+                  className="specialist"
+                  style={{
+                    borderColor: agent.id === a.id ? a.color : undefined,
+                  }}
+                  onClick={() => {
+                    if (agent.id !== a.id) {
+                      setMode('read')
+                      setAddition('')
+                      setFile('')
+                      if (source) edit('')
+                      remember(undefined)
+                      setSource('')
+                      choose(a)
+                      show('')
+                      log([])
+                    }
+                  }}
+                >
+                  <AgentIcon agent={a} />
+                  <strong style={{ color: a.color }}>{a.character}</strong>
+                  <small>{a.name}</small>
+                </button>
+              ))}
+            </div>
+            <p>
+              {agent.role} ·{' '}
+              {agent.id === 'builder'
+                ? 'コード分析・実装方針の提案'
+                : agent.id === 'quality'
+                  ? 'テスト設計・品質確認の提案'
+                  : agent.job}
+            </p>
+          </fieldset>
+          <div className="panel p-5 grid gap-3">
+            {agent.id === 'builder' && (
+              <fieldset disabled={blocked} className="grid gap-2">
+                <label htmlFor="mode">実行モード</label>
+                <select
+                  id="mode"
+                  value={mode}
+                  onChange={(e) => setMode(e.target.value)}
+                >
+                  <option value="read">読み取り専用</option>
+                  <option value="append">末尾に追記 · AI通信なし</option>
+                  <option value="edit">編集 · 承認後に適用</option>
+                </select>
+                {editing && (
+                  <>
+                    <label htmlFor="file">
+                      対象ファイル（プロジェクトからの相対パス）
+                    </label>
+                    <input
+                      id="file"
+                      placeholder="src/App.tsx"
+                      value={file}
+                      onChange={(e) => setFile(e.target.value)}
+                    />
+                    <small>
+                      既存の TS / JS / CSS / Markdown / Vue / Svelte
+                      1ファイル、1箇所。未保存の作業を先に保存してください。
+                    </small>
+                  </>
+                )}
+              </fieldset>
+            )}
+            <label className="font-bold" htmlFor="instruction">
+              {literal ? '追記する本文' : 'Codex への依頼'}
+            </label>
+            <p className="muted">
+              {literal
+                ? '文章だけを入力してください。改行を補い、承認後に追記します。'
+                : '選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。'}
+            </p>
+            {source && !literal && (
+              <div
+                role="status"
+                className="flex flex-wrap items-center justify-between gap-2"
+              >
+                <strong>
+                  {source} → {agent.character} · 引き継ぎ資料を含む依頼
+                </strong>
+                <button
+                  className="secondary"
+                  disabled={blocked}
+                  onClick={() => {
+                    edit('')
+                    setSource('')
+                  }}
+                >
+                  下書きをクリア
+                </button>
+                <small>
+                  {prompt.length} / 2000文字 ·
+                  不要な情報を削除してから送信してください。
+                </small>
+              </div>
+            )}
+            <textarea
+              ref={input}
+              id="instruction"
+              rows={4}
+              maxLength={2000}
               disabled={blocked}
-              onClick={() => {
-                edit('')
-                setSource('')
-              }}
-            >
-              下書きをクリア
-            </button>
+              value={literal ? addition : prompt}
+              onChange={(e) => (literal ? setAddition : edit)(e.target.value)}
+              placeholder={
+                literal
+                  ? 'Masa AI Teamによる動作検証'
+                  : '例　このダッシュボードの機能を3行で説明して'
+              }
+            />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <small>
+                {literal
+                  ? 'ローカル処理'
+                  : '同時1件 · 最長2分 · 使用率90%以上で保留'}
+              </small>
+              {running ? (
+                <button
+                  className="secondary danger"
+                  onClick={() => controller.current?.abort()}
+                >
+                  <Square size={15} />
+                  停止
+                </button>
+              ) : (
+                <button
+                  className="primary"
+                  disabled={
+                    blocked ||
+                    (editing && !file.trim()) ||
+                    !(literal ? addition : prompt).trim() ||
+                    !target?.branch
+                  }
+                  onClick={run}
+                >
+                  <Send size={16} />
+                  {editing ? '変更案を作成' : '送信する'}
+                </button>
+              )}
+            </div>
             <small>
-              {prompt.length} / 2000文字 ·
-              不要な情報を削除してから送信してください。
+              {literal
+                ? 'AI利用枠を消費しません。'
+                : '送信すると利用枠を消費します。'}
+              画面を移動すると停止を要求し、表示内容を消去します。
             </small>
           </div>
-        )}
-        <textarea
-          ref={input}
-          id="instruction"
-          rows={4}
-          maxLength={2000}
-          disabled={blocked}
-          value={literal ? addition : prompt}
-          onChange={(e) => (literal ? setAddition : edit)(e.target.value)}
-          placeholder={
-            literal
-              ? 'Masa AI Teamによる動作検証'
-              : '例　このダッシュボードの機能を3行で説明して'
-          }
-        />
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <small>
-            {literal
-              ? 'ローカル処理'
-              : '同時1件 · 最長2分 · 使用率90%以上で保留'}
-          </small>
-          {running ? (
-            <button
-              className="secondary danger"
-              onClick={() => controller.current?.abort()}
-            >
-              <Square size={15} />
-              停止
-            </button>
-          ) : (
-            <button
-              className="primary"
-              disabled={
-                blocked ||
-                (editing && !file.trim()) ||
-                !(literal ? addition : prompt).trim() ||
-                !target?.branch
-              }
-              onClick={run}
-            >
-              <Send size={16} />
-              {editing ? '変更案を作成' : '送信する'}
-            </button>
-          )}
-        </div>
-        <small>
-          {literal
-            ? 'AI利用枠を消費しません。'
-            : '送信すると利用枠を消費します。'}
-          画面を移動すると停止を要求し、表示内容を消去します。
-        </small>
-      </div>
-      <div className="panel p-5 grid gap-3">
-        <h2>実行ログ</h2>
-        <ol className="muted" role="log">
-          {logs.length ? (
-            logs.map((line, i) => <li key={i}>{line}</li>)
-          ) : (
-            <li>送信待ち</li>
-          )}
-        </ol>
-        {target && agent.id === 'builder' && (
-          <Review
-            key={target.id}
-            target={target}
-            proposal={proposal}
-            clear={() => setProposal(undefined)}
-            lock={lock}
-            applied={(p) => {
-              record('変更適用')
-              remember({
-                from: agent,
-                request,
-                content:
-                  '適用済みファイル：' +
-                  p.file +
-                  '。現在のファイルと Git 差分を確認してください。',
-              })
-            }}
-          />
-        )}
-        <h2>{agent.character} の回答</h2>
-        <div className="live-answer" aria-busy={running}>
-          {answer ? (
-            <Markdown
-              skipHtml
-              components={{
-                img: () => null,
-                a: ({ children }) => <span>{children}</span>,
-                h1: ({ children }) => <h3>{children}</h3>,
-                h2: ({ children }) => <h3>{children}</h3>,
-              }}
-            >
-              {answer}
-            </Markdown>
-          ) : editing ? (
-            '編集モードでは変更案を差分で表示します。'
-          ) : (
-            '回答はここに表示されます。'
-          )}
-        </div>
-        {result && !blocked && (
-          <HandoffPanel
-            result={result}
-            prepare={(to) => {
-              setMode('read')
-              setFile('')
-              setAddition('')
-              choose(to)
-              setSource(result.from.character)
-              edit(draft(result, to))
-              remember(undefined)
-              show('')
-              log([])
-              requestAnimationFrame(() => {
-                input.current?.focus()
-                input.current?.scrollIntoView({ block: 'center' })
-              })
-            }}
-          />
-        )}
-      </div>
+          <div className="panel p-5 grid gap-3">
+            <h2>実行ログ</h2>
+            <ol className="muted" role="log">
+              {logs.length ? (
+                logs.map((line, i) => <li key={i}>{line}</li>)
+              ) : (
+                <li>送信待ち</li>
+              )}
+            </ol>
+            {target && agent.id === 'builder' && (
+              <Review
+                key={target.id}
+                target={target}
+                proposal={proposal}
+                clear={() => setProposal(undefined)}
+                lock={lock}
+                applied={(p) => {
+                  record('変更適用')
+                  remember({
+                    from: agent,
+                    request,
+                    content:
+                      '適用済みファイル：' +
+                      p.file +
+                      '。現在のファイルと Git 差分を確認してください。',
+                  })
+                }}
+              />
+            )}
+            <h2>{agent.character} の回答</h2>
+            <div className="live-answer" aria-busy={running}>
+              {answer ? (
+                <Markdown
+                  skipHtml
+                  components={{
+                    img: () => null,
+                    a: ({ children }) => <span>{children}</span>,
+                    h1: ({ children }) => <h3>{children}</h3>,
+                    h2: ({ children }) => <h3>{children}</h3>,
+                  }}
+                >
+                  {answer}
+                </Markdown>
+              ) : editing ? (
+                '編集モードでは変更案を差分で表示します。'
+              ) : (
+                '回答はここに表示されます。'
+              )}
+            </div>
+            {result && !blocked && (
+              <HandoffPanel
+                result={result}
+                prepare={(to) => {
+                  setMode('read')
+                  setFile('')
+                  setAddition('')
+                  choose(to)
+                  setSource(result.from.character)
+                  edit(draft(result, to))
+                  remember(undefined)
+                  show('')
+                  log([])
+                  requestAnimationFrame(() => {
+                    input.current?.focus()
+                    input.current?.scrollIntoView({ block: 'center' })
+                  })
+                }}
+              />
+            )}
+          </div>
+        </>
+      )}
       {target?.branch && (
         <History key={key} entries={entries} clear={() => save([])} />
       )}

@@ -1,6 +1,10 @@
 import { relative } from 'node:path'
 // A single ephemeral, read-only turn. Never forward raw RPC payloads.
-export function liveSession({ prompt, emit, cwd, profile = '' }, send, finish) {
+export function liveSession(
+  { prompt, emit, onMessage, cwd, profile = '' },
+  send,
+  finish,
+) {
   let threadId, turnId
   let stage = 4
   const streamed = new Set()
@@ -92,6 +96,7 @@ export function liveSession({ prompt, emit, cwd, profile = '' }, send, finish) {
     if (method === 'item/started' && p.item?.type === 'commandExecution')
       emit({ event: 'progress', text: 'コマンドを実行中' })
     if (method === 'item/completed' && p.item?.type === 'agentMessage') {
+      if (typeof p.item.text === 'string') onMessage?.(p.item.text)
       if (!streamed.has(p.item.id) && typeof p.item.text === 'string')
         emit({ event: 'delta', text: p.item.text })
       emit({ event: 'delta', text: '\n' })

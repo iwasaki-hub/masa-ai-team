@@ -1,3 +1,4 @@
+import { Review, type Proposal } from './Review'
 import { agents } from './agents'
 import { AgentIcon } from './AgentIcon'
 import Markdown from 'react-markdown'
@@ -6,6 +7,8 @@ import { useEffect, useRef, useState } from 'react'
 import { Send, Square } from 'lucide-react'
 
 const labels: Record<string, string> = {
+  invalidProposal:
+    '原文に一意に一致する変更案を作れませんでした。範囲を小さくして再依頼してください。',
   completed: '完了',
   limited: '使用率90%以上のため送信を保留しました。',
   unknown: '利用枠が不明なため送信を保留しました。',
@@ -17,16 +20,23 @@ const labels: Record<string, string> = {
   failed: '処理に失敗しました。設定で接続状態を確認してください。',
 }
 export function Live() {
+  const [proposal, setProposal] = useState<Proposal>()
+  const [editing, setEditing] = useState(false)
+  const [file, setFile] = useState('')
+  const [applying, lock] = useState(false)
   const [agent, choose] = useState(agents[0])
   const [target, select] = useState<Target>()
   const [prompt, edit] = useState('')
   const [answer, show] = useState('')
   const [logs, log] = useState<string[]>([])
   const [running, setRunning] = useState(false)
+  const blocked = running || applying || !!proposal
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
   async function run() {
     if (
+      blocked ||
+      (editing && !file.trim()) ||
       controller.current ||
       !target?.branch ||
       !prompt.trim() ||
@@ -38,6 +48,7 @@ export function Live() {
           target.path +
           '\n' +
           target.branch +
+          (editing ? '\n変更案のみ · ' + file.trim() : '') +
           '\nChatGPT の利用枠を消費します。入力した内容を Codex に送信しますか？',
       )
     )
@@ -57,6 +68,7 @@ export function Live() {
         },
         body: JSON.stringify({
           prompt,
+          file: editing ? file.trim() : undefined,
           agentId: agent.id,
           projectId: target.id,
           branch: target.branch,
@@ -65,13 +77,15 @@ export function Live() {
       })
       if (!response.ok || !response.body) {
         log([
-          response.status === 400
-            ? '担当設定または入力を確認してください。'
-            : response.status === 422
-              ? '対象フォルダーまたはブランチが変わりました。対象を再読込してください。'
-              : response.status === 409
-                ? 'ほかの処理が実行中です。'
-                : '開発サーバーの接続先を確認してください。',
+          response.status === 415
+            ? '対象外です。既存のUTF-8ソースファイルの相対パスを確認してください。'
+            : response.status === 400
+              ? '担当設定または入力を確認してください。'
+              : response.status === 422
+                ? '対象フォルダーまたはブランチが変わりました。対象を再読込してください。'
+                : response.status === 409
+                  ? 'ほかの処理が実行中です。'
+                  : '開発サーバーの接続先を確認してください。',
         ])
         return
       }
@@ -87,6 +101,7 @@ export function Live() {
         buffer = lines.pop() ?? ''
         for (const line of lines) {
           const item = JSON.parse(line)
+          if (item.event === 'proposal') setProposal(item)
           if (item.event === 'delta') show((old) => old + item.text)
           if (item.event === 'progress')
             log((old) => [...old.slice(-7), item.text])
@@ -111,8 +126,10 @@ export function Live() {
   return (
     <section className="grid gap-5">
       <ProjectPicker
-        running={running}
+        running={blocked}
         onSelect={(p) => {
+          setEditing(false)
+          setFile('')
           select(p)
           show('')
           log([])
@@ -120,7 +137,7 @@ export function Live() {
       />
       <fieldset
         className="panel p-5 grid gap-3"
-        disabled={running}
+        disabled={blocked}
         aria-label="担当エージェント"
       >
         <h2>担当エージェント</h2>
@@ -134,6 +151,8 @@ export function Live() {
               style={{ borderColor: agent.id === a.id ? a.color : undefined }}
               onClick={() => {
                 if (agent.id !== a.id) {
+                  setEditing(false)
+                  setFile('')
                   choose(a)
                   show('')
                   log([])
@@ -156,6 +175,36 @@ export function Live() {
         </p>
       </fieldset>
       <div className="panel p-5 grid gap-3">
+        {agent.id === 'builder' && (
+          <fieldset disabled={blocked} className="grid gap-2">
+            <label htmlFor="mode">実行モード</label>
+            <select
+              id="mode"
+              value={editing ? 'edit' : 'read'}
+              onChange={(e) => setEditing(e.target.value === 'edit')}
+            >
+              <option value="read">読み取り専用</option>
+              <option value="edit">編集 · 承認後に適用</option>
+            </select>
+            {editing && (
+              <>
+                <label htmlFor="file">
+                  対象ファイル（プロジェクトからの相対パス）
+                </label>
+                <input
+                  id="file"
+                  placeholder="src/App.tsx"
+                  value={file}
+                  onChange={(e) => setFile(e.target.value)}
+                />
+                <small>
+                  既存の TS / JS / CSS / Markdown / Vue / Svelte
+                  1ファイル、1箇所。未保存の作業を先に保存してください。
+                </small>
+              </>
+            )}
+          </fieldset>
+        )}
         <label className="font-bold" htmlFor="instruction">
           Codex への依頼
         </label>
@@ -166,7 +215,7 @@ export function Live() {
           id="instruction"
           rows={4}
           maxLength={2000}
-          disabled={running}
+          disabled={blocked}
           value={prompt}
           onChange={(e) => edit(e.target.value)}
           placeholder="例　このダッシュボードの機能を3行で説明して"
@@ -184,11 +233,16 @@ export function Live() {
           ) : (
             <button
               className="primary"
-              disabled={!prompt.trim() || !target?.branch}
+              disabled={
+                blocked ||
+                (editing && !file.trim()) ||
+                !prompt.trim() ||
+                !target?.branch
+              }
               onClick={run}
             >
               <Send size={16} />
-              送信する
+              {editing ? '変更案を作成' : '送信する'}
             </button>
           )}
         </div>
@@ -205,6 +259,15 @@ export function Live() {
             <li>送信待ち</li>
           )}
         </ol>
+        {target && agent.id === 'builder' && (
+          <Review
+            key={target.id}
+            target={target}
+            proposal={proposal}
+            clear={() => setProposal(undefined)}
+            lock={lock}
+          />
+        )}
         <h2>{agent.character} の回答</h2>
         <div className="live-answer" aria-busy={running}>
           {answer ? (
@@ -219,6 +282,8 @@ export function Live() {
             >
               {answer}
             </Markdown>
+          ) : editing ? (
+            '編集モードでは変更案を差分で表示します。'
           ) : (
             '回答はここに表示されます。'
           )}

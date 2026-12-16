@@ -1,3 +1,4 @@
+import { approvals, prepare } from './edits.mjs'
 import { specialist } from './specialist.mjs'
 import { registry } from './projects.mjs'
 import { probe } from './probe.mjs'
@@ -6,16 +7,19 @@ export function connectionCheck(
   execute = probe,
   projects = registry(),
 ) {
+  const edits = approvals(projects)
   let busy = false
   return {
     name: 'masa-local-check',
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use(async (req, res, next) => {
+        const decision = req.url === '/__masa/decision'
         const registration = req.url === '/__masa/projects'
         const live = req.url === '/__masa/run'
         res.setHeader('X-Frame-Options', 'DENY')
-        if (!registration && !live && req.url !== '/__masa/check') return next()
+        if (!decision && !registration && !live && req.url !== '/__masa/check')
+          return next()
         res.setHeader('Cache-Control', 'no-store')
         const host = '127.0.0.1:5173'
         if (
@@ -35,19 +39,26 @@ export function connectionCheck(
         }
         busy = true
         try {
-          if (live || registration) {
+          if (decision || live || registration) {
             if (
               req.headers['content-type'] !== 'application/json' ||
-              req.headers['x-masa-confirm'] !== (live ? 'run' : 'projects') ||
+              req.headers['x-masa-confirm'] !==
+                (decision ? 'decision' : live ? 'run' : 'projects') ||
               !(Number(req.headers['content-length']) <= 10000)
             )
               return res.writeHead(400).end()
             let body = ''
             req.setEncoding('utf8')
             for await (const chunk of req) body += chunk
-            let prompt, cwd, profile
+            let prompt, cwd, profile, base
             try {
               const data = JSON.parse(body)
+              if (decision) {
+                const result = await edits.decide(data)
+                return res
+                  .writeHead(200, { 'Content-Type': 'application/json' })
+                  .end(JSON.stringify(result))
+              }
               if (registration) {
                 const result = await projects.update(data)
                 return res
@@ -61,6 +72,17 @@ export function connectionCheck(
               }
               prompt = data.prompt?.trim()
               cwd = await projects.target(data.projectId, data.branch)
+              if (data.file !== undefined) {
+                try {
+                  base = await prepare(data, cwd)
+                } catch {
+                  return res.writeHead(415).end()
+                }
+                profile +=
+                  '\n対象は ' +
+                  base.file +
+                  ' のみ。編集せず、このファイルを読み、最終回答には JSON オブジェクトのみを返す。形式 {"before":"一意に一致する連続した原文","after":"置換後の内容"}。必要な周辺行を含む最小の1箇所。説明、コードフェンス不要。'
+              }
             } catch {
               return res.writeHead(422).end()
             }
@@ -75,13 +97,31 @@ export function connectionCheck(
               if (!res.destroyed) res.write(JSON.stringify(data) + '\n')
             }
             emit({ event: 'progress', text: '認証と利用枠を確認中' })
-            const { status } = await execute(undefined, 120000, {
+            let answer = ''
+            let finalMessage
+            let { status } = await execute(undefined, 120000, {
               prompt,
               profile,
               cwd,
-              emit,
+              emit: (data) => {
+                if (base && data.event === 'delta') {
+                  answer += data.text
+                  return
+                }
+                emit(data)
+              },
+              onMessage: (text) => {
+                if (base) finalMessage = text
+              },
               signal: control.signal,
             })
+            if (base && status === 'completed' && !control.signal.aborted) {
+              try {
+                emit(edits.propose(base, finalMessage ?? answer))
+              } catch {
+                status = 'invalidProposal'
+              }
+            }
             emit({ event: 'end', status })
             return res.end()
           }

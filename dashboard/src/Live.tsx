@@ -1,3 +1,11 @@
+import { HandoffPanel, History } from './HandoffPanel'
+import {
+  draft,
+  historyKey,
+  readHistory,
+  type Result,
+  type Entry,
+} from './handoff'
 import { Review, type Proposal } from './Review'
 import { agents } from './agents'
 import { AgentIcon } from './AgentIcon'
@@ -25,6 +33,11 @@ const labels: Record<string, string> = {
   failed: '処理に失敗しました。設定で接続状態を確認してください。',
 }
 export function Live() {
+  const [result, remember] = useState<Result>()
+  const [source, setSource] = useState('')
+  const [entries, setEntries] = useState<Entry[]>([])
+  const [warning, warn] = useState(false)
+  const input = useRef<HTMLTextAreaElement>(null)
   const [proposal, setProposal] = useState<Proposal>()
   const [mode, setMode] = useState('read')
   const editing = mode !== 'read'
@@ -41,6 +54,32 @@ export function Live() {
   const blocked = running || applying || !!proposal
   const controller = useRef<AbortController | null>(null)
   useEffect(() => () => controller.current?.abort(), [])
+  const key = historyKey(target?.id ?? '', target?.branch ?? '')
+  function save(list: Entry[]) {
+    setEntries(list)
+    try {
+      localStorage.setItem(key, JSON.stringify(list))
+      warn(false)
+    } catch {
+      warn(true)
+    }
+  }
+  function record(status: string) {
+    save(
+      [
+        {
+          at: Date.now(),
+          agent: agent.character,
+          from: literal ? '' : source,
+          status,
+        },
+        ...readHistory(key),
+      ].slice(0, 50),
+    )
+  }
+  const request = literal
+    ? '末尾に追記'
+    : prompt.split('\n以下は参考資料です。')[0].trim()
   async function run() {
     if (
       blocked ||
@@ -62,6 +101,9 @@ export function Live() {
         ))
     )
       return
+    remember(undefined)
+    let output = ''
+    let outcome = '通信エラー'
     const c = new AbortController()
     controller.current = c
     setRunning(true)
@@ -86,6 +128,7 @@ export function Live() {
         signal: c.signal,
       })
       if (!response.ok || !response.body) {
+        outcome = '受付失敗'
         log([
           response.status === 415
             ? '対象外です。既存のUTF-8ソースファイルの相対パスを確認してください。'
@@ -112,10 +155,21 @@ export function Live() {
         for (const line of lines) {
           const item = JSON.parse(line)
           if (item.event === 'proposal') setProposal(item)
-          if (item.event === 'delta') show((old) => old + item.text)
+          if (item.event === 'delta') {
+            output += item.text
+            show(output)
+          }
           if (item.event === 'progress')
             log((old) => [...old.slice(-7), item.text])
           if (item.event === 'end') {
+            outcome =
+              item.status === 'completed' && editing
+                ? literal
+                  ? '追記案（AI通信なし）'
+                  : '変更案作成'
+                : (labels[item.status] ?? labels.failed)
+            if (item.status === 'completed' && !editing && output.trim())
+              remember({ from: agent, request, content: output.trim() })
             log((old) => [...old, labels[item.status] ?? labels.failed])
             return
           }
@@ -129,6 +183,7 @@ export function Live() {
           : '接続が切れました。',
       ])
     } finally {
+      record(c.signal.aborted ? '停止要求' : outcome)
       controller.current = null
       setRunning(false)
     }
@@ -141,6 +196,11 @@ export function Live() {
           setMode('read')
           setAddition('')
           setFile('')
+          edit('')
+          setSource('')
+          remember(undefined)
+          warn(false)
+          setEntries(p?.branch ? readHistory(historyKey(p.id, p.branch)) : [])
           select(p)
           show('')
           log([])
@@ -165,6 +225,9 @@ export function Live() {
                   setMode('read')
                   setAddition('')
                   setFile('')
+                  if (source) edit('')
+                  remember(undefined)
+                  setSource('')
                   choose(a)
                   show('')
                   log([])
@@ -226,7 +289,32 @@ export function Live() {
             ? '文章だけを入力してください。改行を補い、承認後に追記します。'
             : '選択したフォルダーから読み取り専用で毎回新しい会話を開始します。秘密情報を入力しないでください。'}
         </p>
+        {source && !literal && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2"
+          >
+            <strong>
+              {source} → {agent.character} · 引き継ぎ資料を含む依頼
+            </strong>
+            <button
+              className="secondary"
+              disabled={blocked}
+              onClick={() => {
+                edit('')
+                setSource('')
+              }}
+            >
+              下書きをクリア
+            </button>
+            <small>
+              {prompt.length} / 2000文字 ·
+              不要な情報を削除してから送信してください。
+            </small>
+          </div>
+        )}
         <textarea
+          ref={input}
           id="instruction"
           rows={4}
           maxLength={2000}
@@ -292,6 +380,17 @@ export function Live() {
             proposal={proposal}
             clear={() => setProposal(undefined)}
             lock={lock}
+            applied={(p) => {
+              record('変更適用')
+              remember({
+                from: agent,
+                request,
+                content:
+                  '適用済みファイル：' +
+                  p.file +
+                  '。現在のファイルと Git 差分を確認してください。',
+              })
+            }}
           />
         )}
         <h2>{agent.character} の回答</h2>
@@ -314,7 +413,31 @@ export function Live() {
             '回答はここに表示されます。'
           )}
         </div>
+        {result && !blocked && (
+          <HandoffPanel
+            result={result}
+            prepare={(to) => {
+              setMode('read')
+              setFile('')
+              setAddition('')
+              choose(to)
+              setSource(result.from.character)
+              edit(draft(result, to))
+              remember(undefined)
+              show('')
+              log([])
+              requestAnimationFrame(() => {
+                input.current?.focus()
+                input.current?.scrollIntoView({ block: 'center' })
+              })
+            }}
+          />
+        )}
       </div>
+      {target?.branch && (
+        <History key={key} entries={entries} clear={() => save([])} />
+      )}
+      {warning && <p role="alert">実行履歴を保存できませんでした。</p>}
     </section>
   )
 }

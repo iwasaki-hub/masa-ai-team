@@ -22,10 +22,12 @@ export function Review({
   proposal,
   clear,
   lock,
+  applied,
 }: {
   target: Target
   proposal?: Proposal
   clear: () => void
+  applied: (proposal: Proposal) => void
   lock: (value: boolean) => void
 }) {
   const key = 'masa:changes:' + target.id
@@ -74,6 +76,7 @@ export function Review({
         setNotice('変更案を破棄しました。')
         return
       }
+      applied(proposal)
       const list = [
         { file: result.file, at: result.at, branch: target.branch ?? '' },
         ...read(key),

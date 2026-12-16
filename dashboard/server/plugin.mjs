@@ -133,12 +133,9 @@ export function connectionCheck(
               try {
                 emit(edits.propose(base, finalMessage ?? answer))
               } catch (err) {
-                status = [
-                  'mixed',
-                  'duplicate',
-                  'mismatch',
-                  'unchanged',
-                ].includes(err?.message)
+                status = ['duplicate', 'mismatch', 'unchanged'].includes(
+                  err?.message,
+                )
                   ? err.message
                   : 'invalidProposal'
               }

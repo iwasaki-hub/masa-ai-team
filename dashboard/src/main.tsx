@@ -154,7 +154,7 @@ function App() {
             {pages[page][0]}
           </span>
           <span className="demo">
-            {page === 6 ? '実接続 · 読み取り専用' : 'デモ環境・Codex未接続'}
+            {page === 6 ? '実接続 · 編集は承認制' : 'デモ環境・Codex未接続'}
           </span>
         </header>
         <div className="content">

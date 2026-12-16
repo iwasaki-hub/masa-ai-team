@@ -12,6 +12,7 @@
     "test:browser": "node tests/browser.mjs"
   },
   "dependencies": {
+    "diff": "^8.0.4",
     "lucide-react": "^1.92.0",
     "motion": "^15.0.3",
     "react": "^19.3.1",

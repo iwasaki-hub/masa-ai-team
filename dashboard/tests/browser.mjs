@@ -177,6 +177,40 @@ try {
     ),
   )
   await page.getByRole('log').getByText('完了').waitFor()
+  await picker.getByRole('button', { name: /BIT/ }).click()
+  await field('実行モード').selectOption('edit')
+  await page.locator('#file').fill('src/App.tsx')
+  await page.route('**/__masa/run', (route) =>
+    route.fulfill({
+      body:
+        JSON.stringify({
+          event: 'proposal',
+          token: 'mock',
+          file: 'src/App.tsx',
+          diff: '-before\n+after',
+        }) +
+        '\n' +
+        JSON.stringify({ event: 'end', status: 'completed' }) +
+        '\n',
+    }),
+  )
+  await page.route('**/__masa/decision', (route) =>
+    route.fulfill({
+      json: {
+        applied: route.request().postDataJSON().action === 'approve',
+        file: 'src/App.tsx',
+        at: new Date().toISOString(),
+      },
+    }),
+  )
+  page.on('dialog', (d) => d.accept())
+  await click('変更案を作成')
+  await page.locator('pre').getByText('+after').waitFor()
+  await click('却下')
+  await page.getByText('変更案を破棄しました。').waitFor()
+  await click('変更案を作成')
+  await click('承認して適用')
+  await page.getByText(/変更を適用しました/).waitFor()
   assert.deepEqual(errors, [])
   globalThis.console.log(
     'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',

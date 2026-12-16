@@ -141,8 +141,10 @@ try {
   const picker = page.getByRole('group', { name: '担当エージェント' })
   assert.equal(await picker.getByRole('button').count(), 6)
   await picker.getByRole('button', { name: /MUSE/ }).click()
+  let runs = 0
   let selected
   await page.route('**/__masa/run', (route) => {
+    runs++
     selected = route.request().postDataJSON().agentId
     route.fulfill({
       contentType: 'application/x-ndjson',
@@ -177,7 +179,11 @@ try {
     ),
   )
   await page.getByRole('log').getByText('完了').waitFor()
-  await picker.getByRole('button', { name: /BIT/ }).click()
+  assert.equal(await field('次の担当者').inputValue(), 'builder')
+  await click('引き継ぎ案を作成')
+  assert.equal(runs, 1)
+  assert.match(await field('Codex への依頼').inputValue(), /テスト回答/)
+  assert.equal(await field('実行モード').inputValue(), 'read')
   await field('実行モード').selectOption('edit')
   await page.locator('#file').fill('src/App.tsx')
   await page.route('**/__masa/run', (route) =>
@@ -208,9 +214,44 @@ try {
   await page.locator('pre').getByText('+after').waitFor()
   await click('却下')
   await page.getByText('変更案を破棄しました。').waitFor()
+  assert.equal(await field('次の担当者').count(), 0)
   await click('変更案を作成')
   await click('承認して適用')
   await page.getByText(/変更を適用しました/).waitFor()
+  assert.equal(await field('次の担当者').inputValue(), 'quality')
+  await click('引き継ぎ案を作成')
+  const handoff = await field('Codex への依頼').inputValue()
+  assert.match(handoff, /src\/App.tsx/)
+  assert.ok(!handoff.includes('テスト回答'))
+  await page.route('**/__masa/run', (route) => {
+    selected = route.request().postDataJSON().agentId
+    return route.fulfill({
+      body:
+        JSON.stringify({ event: 'delta', text: 'PIPのテスト観点' }) +
+        '\n' +
+        JSON.stringify({ event: 'end', status: 'completed' }) +
+        '\n',
+    })
+  })
+  await click('送信する')
+  await page.getByText('PIPのテスト観点').waitFor()
+  assert.equal(selected, 'quality')
+  assert.equal(await field('次の担当者').inputValue(), 'reviewer')
+  await click('引き継ぎ案を作成')
+  assert.match(await field('Codex への依頼').inputValue(), /PIPのテスト観点/)
+  await page.getByText(/担当別の実行履歴/).click()
+  await field('履歴の担当者').selectOption({ label: 'BIT' })
+  await page.getByText('変更適用', { exact: false }).first().waitFor()
+  const history = await page.evaluate(() =>
+    Object.entries(globalThis.localStorage).filter(([k]) =>
+      k.startsWith('masa:runs:'),
+    ),
+  )
+  assert.ok(
+    history.length > 0 && !JSON.stringify(history).includes('テスト回答'),
+  )
+  await click('下書きをクリア')
+  assert.equal(await field('Codex への依頼').inputValue(), '')
   assert.deepEqual(errors, [])
   globalThis.console.log(
     'Chrome OK: 6 pages, two widths, CRUD, assignment, status, reload, history, reset',
